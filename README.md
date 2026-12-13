@@ -104,32 +104,6 @@ All settings live in `src/.env` (never commit this file).
 | `CHANNEL_ID`                | ⚪ no     | `0`            | Target channel; can also be set later with `/setchannel`        |
 | `TIMEZONE`                  | ⚪ no     | `Asia/Shanghai`| Timezone used to decide what "today" means                      |
 | `FALLBACK_UTC_OFFSET_HOURS` | ⚪ no     | `8`            | Used only if the tz database is unavailable                      |
-
-### Getting your token and channel id
-
-**Bot token** — [Discord Developer Portal](https://discord.com/developers/applications)
-→ *your application* → **Bot** → *Reset Token*.
-
-**Channel id** — enable *Developer Mode* in Discord's settings
-(*User Settings → Advanced*), then right-click the channel → *Copy Channel ID*.
-
-### Required bot permissions
-
-Give the bot these permissions in the target channel:
-
-| Permission                | Why                                    |
-|---------------------------|----------------------------------------|
-| `View Channel`            | Read the channel it posts to           |
-| `Send Messages`           | Post the digest                        |
-| `Embed Links`             | Render the rich embed                  |
-| `Use Application Commands`| Show the `/` slash commands            |
-
-A ready-made invite URL (replace `YOUR_CLIENT_ID`):
-
-```
-https://discord.com/api/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=274145032960&scope=bot%20applications.commands
-```
-
 > **Admins only:** the calendar-management commands require the Discord
 > *Administrator* permission. Members without it will not even see those
 > commands in the slash-command menu.
@@ -137,7 +111,6 @@ https://discord.com/api/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=27
 ---
 
 into a project used by many people around the world.
-```
 
 
 ## 📅 Adding days to the calendar
@@ -253,32 +226,6 @@ imports, which is what makes the preview mode and unit testing possible.
 
 ---
 
-## 🧑‍💻 Development
-
-### Preview without a token
-
-The fastest way to check what the bot would post:
-
-```bash
-python src/preview.py              # today
-python src/preview.py 2026-06-15  # a specific date
-python src/preview.py --all       # the whole calendar
-```
-
-```
-📅 **June 15** — Special Days
-
-🎂 **A Maintainer's Birthday**
-Happy Birthday!
-Today is the birthday of the person who keeps this project alive.
-```
-
-Days without an entry print a notice instead of a message:
-
-```
-🕊️  No special days on 2026-12-13 — the bot stays silent.
-```
-
 ### Local checks
 
 ```bash
@@ -306,22 +253,6 @@ python -m compileall src/          # syntax check every module
 - Write JSON files atomically (see `storage._write_json`) so a crash cannot
   corrupt the state.
 
----
-
-## ❓ Troubleshooting
-
-| Symptom                                    | Fix                                                                 |
-|--------------------------------------------|---------------------------------------------------------------------|
-| `DISCORD_TOKEN is missing`                 | Create `src/.env` from `src/.env.example` and fill it in.            |
-| `No channel configured, cannot post.`      | Set `CHANNEL_ID` in `.env` or run `/setchannel` in the target channel.|
-| `Channel ... not found.`                   | The bot is not in the server, or cannot see that channel.            |
-| Slash commands do not appear               | Restart the bot (it re-syncs on startup) and check *Use Application Commands*. |
-| Slash commands appear but are greyed out  | The bot lacks permission in that channel — invite it again.          |
-| Nothing was posted today                   | Expected if there is no special day today. Check `python src/preview.py`. |
-| Duplicate messages after a restart         | Should not happen — `state.json` tracks the last posted date.        |
-| `ZoneInfoNotFoundError`                    | Install `tzdata`: `pip install tzdata`.                              |
-
----
 
 ## 👥 Contributing
 
