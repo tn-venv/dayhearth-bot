@@ -45,28 +45,67 @@ ADMIN_PERMS = discord.Permissions(administrator=True)
 
 
 def is_bot_admin(interaction: discord.Interaction) -> bool:
-    """True if the user invoking the command is a server administrator.
+    """True if the user invoking the command may configure the bot.
 
-    Guild admins, the guild owner and the bot owner are all accepted.
-    In a private chat (no guild) only the bot owner passes.
+    The check is deliberately lenient, because the bot is meant to live in a
+    single server:
+
+    * anyone with Discord's *Administrator* permission — the same bit that
+      `default_permissions` requires, so the two always agree
+    * the server owner
+    * the owner of the bot application
+
+    `interaction.permissions` is the permission set Discord itself resolved for
+    the invoking member (channel overwrites included), which is more reliable
+    than recomputing it from the guild cache.
     """
     user = interaction.user
     client = interaction.client
+
+    # The bot's owner can always configure it.
     if client is not None and user.id == client.user.id:
         return True
-    if interaction.guild is None:
-        # DM: only the bot owner may configure the bot.
+
+    guild = interaction.guild
+    if guild is None:
+        # Direct message: only the bot owner qualifies.
         return False
-    permissions = getattr(user, "guild_permissions", None)
-    if permissions is not None and permissions.administrator:
+
+    # The server owner always holds every permission.
+    if getattr(guild, "owner_id", None) == user.id:
         return True
-    return getattr(interaction.guild, "owner_id", None) == user.id
+
+    # Administrator permission, as resolved by Discord.
+    if interaction.permissions.administrator:
+        return True
+
+    # Fallback for clients that do not fill in `interaction.permissions`:
+    # recompute from the guild cache.
+    permissions = getattr(user, "guild_permissions", None)
+    return bool(permissions is not None and permissions.administrator)
 
 
 async def require_admin(interaction: discord.Interaction) -> None:
     """Guard used by the restricted commands."""
     if is_bot_admin(interaction):
         return
+
+    # Log enough detail to diagnose a rejection without guessing.
+    user = interaction.user
+    log.warning(
+        "Admin check failed for %s (%s) in guild %s / channel %s — "
+        "resolved permissions=%s (administrator=%s), guild owner=%s, "
+        "bot owner=%s",
+        user,
+        user.id,
+        getattr(interaction.guild, "id", None),
+        getattr(interaction.channel, "id", None),
+        interaction.permissions.value,
+        interaction.permissions.administrator,
+        getattr(interaction.guild, "owner_id", None),
+        getattr(interaction.client.user, "id", None) if interaction.client else None,
+    )
+
     await interaction.response.send_message(
         "🔒 Only server administrators can use this command.",
         ephemeral=True,
@@ -109,7 +148,6 @@ def build_embed(days: list[SpecialDay], today: datetime) -> discord.Embed:
     return embed
 
 
-
 class SpecialDaysBot(commands.Bot):
     """Discord client that posts the daily digest."""
 
@@ -132,16 +170,19 @@ class SpecialDaysBot(commands.Bot):
     ) -> None:
         """Friendly messages for the errors users can actually trigger."""
         if isinstance(error, app_commands.CheckFailure):
-            # `require_admin` already replied to the interaction.
+            # `require_admin` already replied to the interaction and logged the
+            # details, so there is nothing more to send.
+            log.info("Command blocked by a check: %r", error)
             return
         if isinstance(error, app_commands.MissingPermissions):
+            log.warning("Missing permissions: %r", error)
             if not interaction.response.is_done():
                 await interaction.response.send_message(
                     "🔒 Only server administrators can use this command.",
                     ephemeral=True,
                 )
             return
-        log.error("App command error: %r", error)
+        log.exception("Unhandled app command error", exc_info=error)
         if not interaction.response.is_done():
             await interaction.response.send_message(
                 "❌ Something went wrong while running that command.",
@@ -241,12 +282,15 @@ def build_bot() -> SpecialDaysBot:
     @app_commands.default_permissions(ADMIN_PERMS)
     @app_commands.check(require_admin)
     async def today_command(interaction: discord.Interaction) -> None:
+        # Defer first so Discord knows we are working on it, then deliver the
+        # result with followup.send() — after a defer the initial response is
+        # already closed and response.send_message() would raise.
         await interaction.response.defer(thinking=True, ephemeral=True)
 
         today = datetime.now(config.get_timezone()).date()
         day_list = messages.find_todays_days(bot.all_days(), today)
         if not day_list:
-            await interaction.response.send(
+            await interaction.followup.send(
                 "🕊️ There are no special days today — the bot stays silent.",
                 ephemeral=True,
             )
@@ -254,11 +298,11 @@ def build_bot() -> SpecialDaysBot:
 
         sent = await bot.post_digest(force=True)
         if sent:
-            await interaction.response.send(
+            await interaction.followup.send(
                 "✅ Today's digest has been posted.", ephemeral=True
             )
         else:
-            await interaction.response.send(
+            await interaction.followup.send(
                 "❌ Could not post. Is the channel configured? Try `/setchannel` first.",
                 ephemeral=True,
             )
@@ -307,12 +351,12 @@ def build_bot() -> SpecialDaysBot:
                 link=link,
             )
         except ValueError as exc:
-            await interaction.response.send(f"❌ Invalid input: {exc}", ephemeral=True)
+            await interaction.response.send_message(f"❌ Invalid input: {exc}", ephemeral=True)
             return
 
         storage.add_custom_day(special)
         label = f"{messages.format_date(special.month, special.day)} — {special.name}"
-        await interaction.response.send(
+        await interaction.response.send_message(
             f"✅ Added **{special.name}** ({label}). "
             "It will be included in the daily digest.",
             ephemeral=True,
@@ -332,7 +376,7 @@ def build_bot() -> SpecialDaysBot:
         custom = storage.load_custom_days()
         static_count = len(SPECIAL_DAYS)
         if not custom:
-            await interaction.response.send(
+            await interaction.response.send_message(
                 "❌ There are no runtime-added days to remove.", ephemeral=True
             )
             return
@@ -340,7 +384,7 @@ def build_bot() -> SpecialDaysBot:
         # so translate the displayed index into a custom-list index.
         custom_index = index - static_count
         if not 0 <= custom_index < len(custom):
-            await interaction.response.send(
+            await interaction.response.send_message(
                 f"❌ Index out of range. Runtime-added days are "
                 f"`{static_count}`-{static_count + len(custom) - 1} "
                 "(use `/listdays` to see them).",
@@ -349,9 +393,9 @@ def build_bot() -> SpecialDaysBot:
             return
         _, removed = storage.remove_custom_day(custom_index)
         if removed is None:
-            await interaction.response.send("❌ Could not remove that day.", ephemeral=True)
+            await interaction.response.send_message("❌ Could not remove that day.", ephemeral=True)
             return
-        await interaction.response.send(f"🗑️ Removed **{removed.name}**.", ephemeral=True)
+        await interaction.response.send_message(f"🗑️ Removed **{removed.name}**.", ephemeral=True)
 
     @tree.command(name="listdays", description="Show every day in the calendar.")
     async def listdays_command(interaction: discord.Interaction) -> None:
@@ -360,7 +404,7 @@ def build_bot() -> SpecialDaysBot:
         entries = list(SPECIAL_DAYS) + custom
 
         if not entries:
-            await interaction.response.send("The calendar is empty.", ephemeral=True)
+            await interaction.response.send_message("The calendar is empty.", ephemeral=True)
             return
 
         lines = []
@@ -374,7 +418,7 @@ def build_bot() -> SpecialDaysBot:
         body = "\n".join(lines)
         if len(body) > 1900:
             body = body[:1900] + "\n…"
-        await interaction.response.send(
+        await interaction.response.send_message(
             f"📋 **Special days** ({len(entries)} total)\n{body}", ephemeral=True
         )
 
@@ -391,10 +435,10 @@ def build_bot() -> SpecialDaysBot:
     ) -> None:
         target = channel or interaction.channel
         if not isinstance(target, discord.TextChannel):
-            await interaction.response.send("❌ Please pick a text channel.", ephemeral=True)
+            await interaction.response.send_message("❌ Please pick a text channel.", ephemeral=True)
             return
         storage.set_state_channel_id(target.id)
-        await interaction.response.send(
+        await interaction.response.send_message(
             f"✅ The daily digest will now be posted in #{target.name}.", ephemeral=True
         )
 
