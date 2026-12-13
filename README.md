@@ -9,18 +9,16 @@ release milestones, and anything else you add.
 ## 📁 Layout
 
 ```
-bot1\
-├─ .venv\          virtual environment (dependencies)
-├─ src\            ← ALL THE CODE LIVES HERE
-│  ├─ days.py      ⭐ the list of special days you edit
-│  ├─ bot.py       Discord client + scheduler + slash commands
-│  ├─ config.py    token / channel / timezone
-│  ├─ messages.py  builds the English text
-│  ├─ storage.py   JSON persistence
-│  ├─ preview.py   terminal preview
-│  ├─ data\        runtime state (auto-created)
-│  └─ .env         your token (copy from .env.example)
-└─ run.bat         double-click to start the bot
+src\            ← ALL THE CODE LIVES HERE
+├─ days.py      ⭐ the list of special days you edit
+├─ bot.py       Discord client + scheduler + slash commands
+├─ config.py    token / channel / timezone
+├─ messages.py  builds the English text
+├─ storage.py   JSON persistence
+├─ preview.py   terminal preview
+├─ data\        runtime state (auto-created)
+└─ .env         your token (copy from .env.example)
+run.bat         double-click to start the bot
 ```
 
 ---
@@ -88,9 +86,9 @@ so a restart will not double-post.
 ## 4. Preview without a token
 
 ```powershell
-..\.venv\Scripts\python.exe src/preview.py             # today's message
-..\.venv\Scripts\python.exe src/preview.py 2026-06-15 # a specific date
-..\.venv\Scripts\python.exe src/preview.py --all      # the whole calendar
+python src/preview.py             # today's message
+python src/preview.py 2026-06-15 # a specific date
+python src/preview.py --all      # the whole calendar
 ```
 
 ---
