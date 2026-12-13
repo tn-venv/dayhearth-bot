@@ -230,7 +230,13 @@ imports, which is what makes the preview mode and unit testing possible.
 
 ```bash
 python -m compileall src/          # syntax check every module
+python src/smoke_test.py           # run every slash command without Discord
 ```
+
+`smoke_test.py` invokes the real command callbacks against a fake
+interaction, so typos and wrong discord.py API calls surface immediately
+instead of only as an error in the channel. It exits with code 0 when every
+command works.
 
 ### Adding a new kind
 

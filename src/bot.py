@@ -293,7 +293,7 @@ def build_bot() -> SpecialDaysBot:
         await interaction.response.defer(thinking=True, ephemeral=True)
 
         today = datetime.now(config.get_timezone()).date()
-        day_list = messages.find_todays_days(bot.all_days(), today)
+        day_list = messages.find_todays_days(all_days(), today)
         if not day_list:
             await interaction.followup.send(
                 "🕊️ There are no special days today — the bot stays silent.",
