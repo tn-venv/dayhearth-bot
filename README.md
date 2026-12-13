@@ -25,39 +25,7 @@ bot1\
 
 ---
 
-## 1. Setup
-
-```powershell
-cd c:\Users\shuxiang\Desktop\discordbots\bot1
-.\.venv\Scripts\python.exe -m pip install -r src\requirements.txt
-copy src\.env.example src\.env
-```
-
-Edit `src\.env`:
-
-```ini
-DISCORD_TOKEN=your-bot-token
-CHANNEL_ID=123456789012345678
-TIMEZONE=Asia/Shanghai
-```
-
-> Get the token from https://discord.com/developers/applications → *your app* →
-> **Bot** → *Reset Token*.
-> Get the channel id with Discord's Developer Mode (right-click the channel →
-> *Copy Channel ID*).
-
-### Bot permissions in the target channel
-* **View Channel**
-* **Send Messages**
-* **Embed Links**
-* **Use Application Commands** (so the `/` commands show up)
-
-Invite the bot with the `bot` scope and those permissions:
-`https://discord.com/api/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=274145032960&scope=bot%20applications.commands`
-
----
-
-## 2. Add your days — `src/days.py` ⭐
+## Add your days — `src/days.py` ⭐
 
 **This is the list you edit.** Open `src/days.py` and add entries to
 `SPECIAL_DAYS`:
@@ -72,7 +40,6 @@ SPECIAL_DAYS: list[SpecialDay] = [
         emoji="🎂",
         kind="birthday",                     # birthday / anniversary /
                                             # founding / milestone / holiday
-        since_year=1998,                     # birth year / founding year
         link=None,                           # optional URL
     ),
     ...
@@ -109,7 +76,6 @@ Use the slash commands in Discord:
 Double-click **`run.bat`** in the project root, or:
 
 ```powershell
-cd c:\Users\shuxiang\Desktop\discordbots\bot1
 .\.venv\Scripts\python.exe src\bot.py
 ```
 
@@ -122,10 +88,9 @@ so a restart will not double-post.
 ## 4. Preview without a token
 
 ```powershell
-cd c:\Users\shuxiang\Desktop\discordbots\bot1\src
-..\.venv\Scripts\python.exe preview.py             # today's message
-..\.venv\Scripts\python.exe preview.py 2026-06-15 # a specific date
-..\.venv\Scripts\python.exe preview.py --all      # the whole calendar
+..\.venv\Scripts\python.exe src/preview.py             # today's message
+..\.venv\Scripts\python.exe src/preview.py 2026-06-15 # a specific date
+..\.venv\Scripts\python.exe src/preview.py --all      # the whole calendar
 ```
 
 ---
