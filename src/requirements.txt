@@ -1,1 +1,7 @@
-discord.py>=2.7.1
+# The Discord API wrapper this bot is built on.
+# Requires Python 3.10 or newer.
+discord.py>=2.4.0,<3.0
+
+# Only needed on systems without a timezone database (e.g. some Windows
+# setups). The bot falls back to FALLBACK_UTC_OFFSET_HOURS if it is missing.
+tzdata; platform_system == "Windows"

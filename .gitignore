@@ -1,5 +1,31 @@
+# Virtual environment
 .venv/
+venv/
+env/
+
+# Python bytecode / caches
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets — never commit these
 .env
+.env.*
+!.env.example
+*.env
+
+# Runtime state (calendar entries added at runtime, last-posted date)
 data/
+src/data/
+
+# Local tooling / OS noise
+.vscode/
+.idea/
+*.bak
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

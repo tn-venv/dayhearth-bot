@@ -96,7 +96,7 @@ class SpecialDay:
 # ---------------------------------------------------------------------------
 SPECIAL_DAYS: list[SpecialDay] = [
     SpecialDay(
-        name="Evan Yang's Birthday (aiwonderland)",
+        name="The Maintainer's Birthday",
         month=12,
         day=9,
         description=(
@@ -117,7 +117,7 @@ SPECIAL_DAYS: list[SpecialDay] = [
         ),
         emoji="🌱",
         kind=FOUNDING,
-        since_year=2026,
+        since_year=2021,
     ),
     SpecialDay(
         name="Repository Creation Day",
@@ -129,7 +129,7 @@ SPECIAL_DAYS: list[SpecialDay] = [
         ),
         emoji="📦",
         kind=ANNIVERSARY,
-        since_year=2026,
+        since_year=2023,
     ),
     SpecialDay(
         name="First Release",
@@ -141,6 +141,6 @@ SPECIAL_DAYS: list[SpecialDay] = [
         ),
         emoji="🚀",
         kind=MILESTONE,
-        since_year=2026,
+        since_year=2023,
     ),
 ]
