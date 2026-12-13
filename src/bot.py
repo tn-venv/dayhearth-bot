@@ -14,7 +14,7 @@ from datetime import datetime, time
 
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 import config
 import messages
@@ -117,8 +117,13 @@ class SpecialDaysBot(commands.Bot):
         super().__init__(command_prefix=commands.when_mentioned, intents=INTENTS)
 
     async def setup_hook(self) -> None:
+        # Called from inside the event loop started by `bot.run()`.
         await self.tree.sync()
         log.info("Slash commands synced.")
+        # The scheduler has to be started here: `asyncio.create_task` needs a
+        # running event loop, which only exists once `bot.run()` has begun.
+        if not self.scheduler_loop.is_running():
+            self.scheduler_loop.start()
 
     async def on_app_command_error(
         self,
@@ -195,24 +200,34 @@ class SpecialDaysBot(commands.Bot):
         log.info("Posted digest for %s (%d day(s)).", today, len(day_list))
         return True
 
+    @tasks.loop(seconds=CHECK_INTERVAL_SECONDS)
     async def scheduler_loop(self) -> None:
-        """Wake up regularly and post once the scheduled time has passed."""
+        """Check every 30 seconds and post once the scheduled time has passed."""
+        try:
+            tz = config.get_timezone()
+            now = datetime.now(tz)
+            scheduled = datetime.combine(
+                now.date(), time(POST_HOUR, POST_MINUTE), tzinfo=tz
+            )
+            if now >= scheduled:
+                await self.post_digest()
+        except asyncio.CancelledError:
+            raise
+        except discord.HTTPException:
+            log.exception("Discord error while posting.")
+        except Exception:
+            log.exception("Unexpected error in the scheduler.")
+
+    @scheduler_loop.before_loop
+    async def before_scheduler_loop(self) -> None:
+        """Wait until the client is connected before the loop starts."""
         await self.wait_until_ready()
-        while True:
-            try:
-                tz = config.get_timezone()
-                now = datetime.now(tz)
-                scheduled = datetime.combine(
-                    now.date(), time(POST_HOUR, POST_MINUTE), tzinfo=tz
-                )
-                if now >= scheduled:
-                    await self.post_digest()
-            except asyncio.CancelledError:
-                raise
-            except discord.HTTPException:
-                log.exception("Discord error while posting.")
-            except Exception:
-                log.exception("Unexpected error in the scheduler.")
+        log.info(
+            "Scheduler started — posting daily at %02d:%02d (%s).",
+            POST_HOUR,
+            POST_MINUTE,
+            config.get_timezone(),
+        )
 
 
 def build_bot() -> SpecialDaysBot:
@@ -392,7 +407,8 @@ def main() -> None:
             "DISCORD_TOKEN is missing. Copy .env.example to .env and fill it in."
         )
     bot = build_bot()
-    bot.task(bot.scheduler_loop)
+    # The scheduler is started in `setup_hook`, which runs inside the event
+    # loop created by `bot.run()`.
     bot.run(config.DISCORD_TOKEN)
 
 
