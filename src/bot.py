@@ -19,7 +19,7 @@ from discord.ext import commands, tasks
 import config
 import messages
 import storage
-from days import KINDS, SPECIAL_DAYS, SpecialDay
+from days import HOLIDAYS, KINDS, SPECIAL_DAYS, SpecialDay
 
 logging.basicConfig(
     level=logging.INFO,
@@ -119,8 +119,12 @@ async def require_admin(interaction: discord.Interaction) -> bool:
 
 
 def all_days() -> list[SpecialDay]:
-    """Static days from days.py plus the ones added at runtime."""
-    return list(SPECIAL_DAYS) + storage.load_custom_days()
+    """Every day the bot knows about.
+
+    Combines the project's own days (`days.py`), the built-in international
+    holidays and the days added at runtime with `/addday`.
+    """
+    return list(SPECIAL_DAYS) + list(HOLIDAYS) + storage.load_custom_days()
 
 
 def target_channel_id() -> int | None:
@@ -374,18 +378,18 @@ def build_bot() -> SpecialDaysBot:
     @app_commands.default_permissions(ADMIN_PERMS)
     @app_commands.check(require_admin)
     @app_commands.describe(
-        index="Index shown by /listdays (0 is the first). Static days from "
-        "days.py cannot be removed here."
+        index="Index shown by /listdays. Only the runtime-added days can be "
+        "removed this way."
     )
     async def removeday_command(interaction: discord.Interaction, index: int) -> None:
         custom = storage.load_custom_days()
-        static_count = len(SPECIAL_DAYS)
+        static_count = len(SPECIAL_DAYS) + len(HOLIDAYS)
         if not custom:
             await interaction.response.send_message(
                 "❌ There are no runtime-added days to remove.", ephemeral=True
             )
             return
-        # /listdays numbers the static days first, then the runtime ones,
+        # /listdays numbers the built-in days first, then the runtime ones,
         # so translate the displayed index into a custom-list index.
         custom_index = index - static_count
         if not 0 <= custom_index < len(custom):
@@ -406,7 +410,8 @@ def build_bot() -> SpecialDaysBot:
     async def listdays_command(interaction: discord.Interaction) -> None:
         today = datetime.now(config.get_timezone()).date()
         custom = storage.load_custom_days()
-        entries = list(SPECIAL_DAYS) + custom
+        entries = list(SPECIAL_DAYS) + list(HOLIDAYS) + custom
+        builtin_count = len(SPECIAL_DAYS) + len(HOLIDAYS)
 
         if not entries:
             await interaction.response.send_message("The calendar is empty.", ephemeral=True)
@@ -415,10 +420,16 @@ def build_bot() -> SpecialDaysBot:
         lines = []
         for index, day in enumerate(entries):
             marker = "⭐" if messages.day_matches(day, today) else "•"
-            source = "" if index < len(SPECIAL_DAYS) else " (runtime)"
+            if index < len(SPECIAL_DAYS):
+                source = ""
+            elif index < builtin_count:
+                source = " (holiday)"
+            else:
+                source = " (runtime)"
+            month, day_of_month = messages.actual_date(day, today.year)
             lines.append(
                 f"{marker} `{index}` — {day.emoji} {day.name} — "
-                f"{messages.format_date(day.month, day.day)}{source}"
+                f"{messages.format_date(month, day_of_month)}{source}"
             )
         body = "\n".join(lines)
         if len(body) > 1900:

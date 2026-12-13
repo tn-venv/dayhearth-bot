@@ -153,6 +153,48 @@ SPECIAL_DAYS: list[SpecialDay] = [
 > 💡 For **birthdays**, leave `since_year` as `None`. Even if you set it, the
 > bot will never print it — ages and birth years stay private.
 
+### 🎉 Built-in international holidays
+
+`src/days.py` also ships a `HOLIDAYS` list with widely observed international
+holidays — New Year's Day, Valentine's Day, Easter, April Fools' Day,
+Mother's Day, Independence Day, Halloween, Thanksgiving, Christmas and more.
+
+They follow the Gregorian calendar, using US conventions for the federal
+holidays. Holidays that do not have a fixed date (Easter, Thanksgiving,
+Mother's Day, ...) use a **floating rule**:
+
+```python
+SpecialDay(
+    name="Thanksgiving Day",
+    month=11, day=1,             # the month it falls in
+    floating="us_thanksgiving",  # the rule that decides the exact date
+    description="...",
+    emoji="🦃",
+    kind="holiday",
+),
+```
+
+Available rules are defined in `FLOATING` in `src/days.py`:
+
+| Rule                    | Date                              |
+|-------------------------|-----------------------------------|
+| `us_mlk_day`            | 3rd Monday of January             |
+| `us_thanksgiving`       | 4th Thursday of November          |
+| `black_friday`          | 4th Friday of November            |
+| `cyber_monday`          | 1st Monday of December            |
+| `us_labor_day`          | 1st Monday of September           |
+| `us_september_labor_day`| 1st Monday of September (US name) |
+| `us_memorial_day`       | last Monday of May                |
+| `us_columbus_day`       | 2nd Monday of October             |
+| `mothers_day`           | 2nd Sunday of May                 |
+| `fathers_day`           | 3rd Sunday of June                |
+| `easter`                | Easter Sunday (computed)          |
+| `good_friday`           | the Friday before Easter          |
+
+> To keep the calendar international, the built-in list deliberately contains
+> only globally observed holidays. Add anything else you like to
+> `SPECIAL_DAYS` — it is merged with the holidays at runtime.
+
 ### Option B — slash commands (no restart)
 
 | Command       | Who can use it | What it does                                            |

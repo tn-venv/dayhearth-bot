@@ -14,23 +14,31 @@ from datetime import datetime
 import config
 import messages
 import storage
-from days import SPECIAL_DAYS
+from days import HOLIDAYS, SPECIAL_DAYS
 
 
 def all_days():
-    return list(SPECIAL_DAYS) + storage.load_custom_days()
+    return list(SPECIAL_DAYS) + list(HOLIDAYS) + storage.load_custom_days()
 
 
 def main() -> None:
     args = [arg for arg in sys.argv[1:] if not arg.startswith("-")]
 
     if "--all" in sys.argv:
+        year = datetime.now(config.get_timezone()).year
+        builtin_count = len(SPECIAL_DAYS) + len(HOLIDAYS)
         print(f"Special days ({len(all_days())} total):\n")
         for index, day in enumerate(all_days()):
-            source = "" if index < len(SPECIAL_DAYS) else "  (runtime)"
+            if index < len(SPECIAL_DAYS):
+                source = ""
+            elif index < builtin_count:
+                source = "  (holiday)"
+            else:
+                source = "  (runtime)"
+            month, day_of_month = messages.actual_date(day, year)
             print(
                 f"  {index:>2}. {day.emoji} {day.name} — "
-                f"{messages.format_date(day.month, day.day)} "
+                f"{messages.format_date(month, day_of_month)} "
                 f"[{day.kind}]{source}"
             )
         print()

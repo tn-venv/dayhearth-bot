@@ -38,6 +38,31 @@ HOLIDAY = "holiday"
 
 KINDS = (BIRTHDAY, ANNIVERSARY, FOUNDING, MILESTONE, HOLIDAY)
 
+# --- Floating rules --------------------------------------------------------
+# Some holidays do not have a fixed calendar date. Instead they are defined
+# by a rule, e.g. "the fourth Thursday of November" (US Thanksgiving) or
+# "the second Sunday of May" (Mother's Day).
+#
+# Each rule is a (weekday, occurrence) pair:
+#   * weekday      — 0 = Monday ... 6 = Sunday  (matches `date.weekday()`)
+#   * occurrence   — 1 = first, 2 = second, ... 5 = fifth,
+#                     -1 = last one of that weekday in the month
+FLOATING = {
+    "us_mlk_day": (0, 3),        # 3rd Monday of January
+    "us_thanksgiving": (3, 4),   # 4th Thursday of November
+    "us_labor_day": (0, 1),      # 1st Monday of September
+    "us_september_labor_day": (0, 1),  # same rule, kept for the US name
+    "us_memorial_day": (0, -1),  # last Monday of May
+    "us_columbus_day": (0, 2),   # 2nd Monday of October
+    "mothers_day": (6, 2),       # 2nd Sunday of May
+    "fathers_day": (6, 3),       # 3rd Sunday of June
+    "black_friday": (4, 4),      # 4th Friday of November
+    "cyber_monday": (0, 1),      # 1st Monday of December
+    # Computed with the Gregorian algorithm instead of a weekday rule.
+    "easter": (6, -1),
+    "good_friday": (4, -1),      # the Friday before Easter
+}
+
 
 @dataclass(frozen=True)
 class SpecialDay:
@@ -51,6 +76,9 @@ class SpecialDay:
     kind: str = ANNIVERSARY
     since_year: int | None = None
     link: str | None = None
+    # Optional key from `FLOATING`. When set, the real date is derived from
+    # the rule instead of the fixed month/day (month/day are then ignored).
+    floating: str | None = None
 
     def __post_init__(self) -> None:
         if not 1 <= int(self.month) <= 12:
@@ -59,6 +87,11 @@ class SpecialDay:
             raise ValueError(f"day must be 1-31, got {self.day!r}")
         if self.kind not in KINDS:
             raise ValueError(f"unknown kind {self.kind!r}, expected one of {KINDS}")
+        if self.floating is not None and self.floating not in FLOATING:
+            raise ValueError(
+                f"unknown floating rule {self.floating!r}, expected one of "
+                f"{sorted(FLOATING)}"
+            )
 
     # -- (de)serialisation used by the JSON store -----------------------------
     def to_dict(self) -> dict[str, Any]:
@@ -71,6 +104,7 @@ class SpecialDay:
             "kind": self.kind,
             "since_year": self.since_year,
             "link": self.link,
+            "floating": self.floating,
         }
 
     @classmethod
@@ -84,6 +118,7 @@ class SpecialDay:
             kind=str(raw.get("kind", ANNIVERSARY)),
             since_year=raw.get("since_year"),
             link=raw.get("link"),
+            floating=raw.get("floating"),
         )
 
     @property
@@ -144,3 +179,314 @@ SPECIAL_DAYS: list[SpecialDay] = [
         since_year=2023,
     ),
 ]
+
+# ---------------------------------------------------------------------------
+# International holidays
+#
+# These follow the Gregorian calendar and are widely observed across the
+# Western world (with US conventions used for the federal holidays).
+# Date-based holidays use `month`/`day`; the ones that move around use
+# `floating` together with the month they fall in.
+# ---------------------------------------------------------------------------
+HOLIDAYS: list[SpecialDay] = [
+    SpecialDay(
+        name="New Year's Day",
+        month=1,
+        day=1,
+        description=(
+            "A brand new year begins. Wishing everyone a healthy, productive "
+            "and joyful year ahead!"
+        ),
+        emoji="🎊",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="Martin Luther King Jr. Day",
+        month=1,
+        day=1,
+        description=(
+            "A federal holiday in the United States, honouring the life and "
+            "legacy of Dr. Martin Luther King Jr."
+        ),
+        emoji="✊",
+        kind=HOLIDAY,
+        floating="us_mlk_day",
+    ),
+    SpecialDay(
+        name="Valentine's Day",
+        month=2,
+        day=14,
+        description=(
+            "The day of hearts and flowers. Whether you are celebrating with "
+            "someone or with your friends, spread a little warmth today."
+        ),
+        emoji="💝",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="International Women's Day",
+        month=3,
+        day=8,
+        description=(
+            "A global day celebrating the achievements, rights and contributions "
+            "of women everywhere."
+        ),
+        emoji="🌷",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="St. Patrick's Day",
+        month=3,
+        day=17,
+        description=(
+            "The celebration of Irish culture — green everywhere, good food, "
+            "and a little luck to go around."
+        ),
+        emoji="🍀",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="April Fools' Day",
+        month=4,
+        day=1,
+        description=(
+            "The one day of the year when a harmless prank is not only allowed "
+            "but expected. Play nice!"
+        ),
+        emoji="🃏",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="Easter Sunday",
+        month=4,
+        day=1,
+        description=(
+            "The most important day of the Christian calendar, celebrating the "
+            "resurrection of Jesus Christ."
+        ),
+        emoji="🐣",
+        kind=HOLIDAY,
+        floating="easter",
+    ),
+    SpecialDay(
+        name="Good Friday",
+        month=4,
+        day=1,
+        description=(
+            "The Friday before Easter, a day of fasting and reflection in the "
+            "Christian tradition."
+        ),
+        emoji="✝️",
+        kind=HOLIDAY,
+        floating="good_friday",
+    ),
+    SpecialDay(
+        name="Earth Day",
+        month=4,
+        day=22,
+        description=(
+            "A global day dedicated to environmental protection and the planet "
+            "we all share."
+        ),
+        emoji="🌍",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="Labour Day",
+        month=5,
+        day=1,
+        description=(
+            "A holiday honouring workers and the labour movement, celebrated on "
+            "the first Monday of May in most countries."
+        ),
+        emoji="🛠️",
+        kind=HOLIDAY,
+        floating="us_labor_day",
+    ),
+    SpecialDay(
+        name="Mother's Day",
+        month=5,
+        day=1,
+        description=(
+            "A day to thank and celebrate every mother — thank you for all the "
+            "care, patience and love."
+        ),
+        emoji="🌷",
+        kind=HOLIDAY,
+        floating="mothers_day",
+    ),
+    SpecialDay(
+        name="Memorial Day",
+        month=5,
+        day=1,
+        description=(
+            "A US federal holiday honouring the men and women who died in "
+            "military service. It is also the unofficial start of summer."
+        ),
+        emoji="🎖️",
+        kind=HOLIDAY,
+        floating="us_memorial_day",
+    ),
+    SpecialDay(
+        name="Cinco de Mayo",
+        month=5,
+        day=5,
+        description=(
+            "Celebrating the Mexican army's victory at the Battle of Puebla. "
+            "The day is famous for tacos, mariachi and good food."
+        ),
+        emoji="🌮",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="Father's Day",
+        month=6,
+        day=1,
+        description=(
+            "A day to celebrate every father — thank you for the advice, the "
+            "patience and the strength."
+        ),
+        emoji="👔",
+        kind=HOLIDAY,
+        floating="fathers_day",
+    ),
+    # SpecialDay(
+    #     name="Pride Month",
+    #     month=6,
+    #     day=1,
+    #     description=(
+    #         "Pride Month celebrates LGBTQ+ communities and their allies, "
+    #         "promoting visibility, acceptance and equality."
+    #     ),
+    #     emoji="🌈",
+    #     kind=HOLIDAY,
+    # ),
+    SpecialDay(
+        name="Independence Day",
+        month=7,
+        day=4,
+        description=(
+            "The national holiday of the United States, commemorating the "
+            "adoption of the Declaration of Independence in 1776."
+        ),
+        emoji="🎆",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="International Youth Day",
+        month=8,
+        day=12,
+        description=(
+            "A United Nations day celebrating young people and the issues "
+            "that affect them around the world."
+        ),
+        emoji="🌟",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="Labor Day",
+        month=9,
+        day=1,
+        description=(
+            "The US federal holiday honouring the contributions of all workers. "
+            "It is also the unofficial start of the school year."
+        ),
+        emoji="👷",
+        kind=HOLIDAY,
+        floating="us_september_labor_day",
+    ),
+    SpecialDay(
+        name="Halloween",
+        month=10,
+        day=31,
+        description=(
+            "The night of ghosts, goblins and treats. A chance for a little "
+            "playful spooky fun."
+        ),
+        emoji="🎃",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="Thanksgiving Day",
+        month=11,
+        day=1,
+        description=(
+            "A US holiday for giving thanks, sharing a meal with family and "
+            "counting your blessings."
+        ),
+        emoji="🦃",
+        kind=HOLIDAY,
+        floating="us_thanksgiving",
+    ),
+    SpecialDay(
+        name="Black Friday",
+        month=11,
+        day=1,
+        description=(
+            "The day after Thanksgiving, known worldwide for big discounts "
+            "and very busy shops."
+        ),
+        emoji="🛍️",
+        kind=HOLIDAY,
+        floating="black_friday",
+    ),
+    SpecialDay(
+        name="Cyber Monday",
+        month=11,
+        day=1,
+        description=(
+            "The online counterpart of Black Friday, with deals across every "
+            "digital store."
+        ),
+        emoji="💻",
+        kind=HOLIDAY,
+        floating="cyber_monday",
+    ),
+    SpecialDay(
+        name="Christmas Eve",
+        month=12,
+        day=24,
+        description=(
+            "The evening before Christmas Eve — time for decorations, family "
+            "and a little holiday magic."
+        ),
+        emoji="🎄",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="Christmas Day",
+        month=12,
+        day=25,
+        description=(
+            "The most widely celebrated holiday in the world. Wishing everyone "
+            "a warm, peaceful and joyful Christmas!"
+        ),
+        emoji="🎅",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="Boxing Day",
+        month=12,
+        day=26,
+        description=(
+            "A holiday tradition in the United Kingdom and several other "
+            "countries, celebrated the day after Christmas."
+        ),
+        emoji="🥊",
+        kind=HOLIDAY,
+    ),
+    SpecialDay(
+        name="New Year's Eve",
+        month=12,
+        day=31,
+        description=(
+            "The last day of the year — a chance to say goodbye to the old one "
+            "and toast the new one."
+        ),
+        emoji="🥂",
+        kind=HOLIDAY,
+    ),
+]
+
+
+
