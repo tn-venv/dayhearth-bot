@@ -47,9 +47,9 @@ SPECIAL_DAYS: list[SpecialDay] = [
 | `kind`        | Extra line that gets generated              |
 |---------------|----------------------------------------------|
 | `birthday`    | `Happy Birthday!`  (never shows a year/age)  |
-| `anniversary` | `3 years since 2023!`                        |
-| `founding`    | `5 years of this community!`                 |
-| `milestone`   | `3 years since this milestone!`              |
+| `anniversary` | `X years since XXXX!`                        |
+| `founding`    | `X years of this community!`                 |
+| `milestone`   | `X years since this milestone!`              |
 | `holiday`     | *(none)*                                     |
 
 > **Silent mode:** if there is no special day today, the bot posts **nothing
@@ -59,13 +59,20 @@ SPECIAL_DAYS: list[SpecialDay] = [
 
 Use the slash commands in Discord:
 
-| Command     | What it does                                              |
-|-------------|-----------------------------------------------------------|
-| `/addday`   | Add a day at runtime (stored in `data/custom_days.json`)   |
-| `/removeday`| Remove a runtime-added day by its `/listdays` index         |
-| `/listdays` | Show every day in the calendar (⭐ = today)                 |
-| `/today`    | Post the digest right now                                   |
-| `/setchannel` | Choose the channel to post to                            |
+| Command       | Who can use it | What it does                                            |
+|---------------|----------------|---------------------------------------------------------|
+| `/listdays`   | everyone      | Show every day in the calendar (⭐ = today)              |
+| `/addday`     | **admins**    | Add a day at runtime (stored in `data/custom_days.json`) |
+| `/removeday`  | **admins**    | Remove a runtime-added day by its `/listdays` index       |
+| `/today`      | **admins**    | Post the digest right now                                 |
+| `/setchannel` | **admins**    | Choose the channel to post to                             |
+
+> **Admin check:** the restricted commands use Discord's own *Administrator*
+> permission, so non-admins do not even see them in the slash-command list.
+> A local check in the code runs as well, so the commands stay locked even if
+> the command list is out of date.
+> *Admins* = members with the *Administrator* permission, the server owner,
+> and the bot owner.
 
 ---
 
@@ -74,7 +81,7 @@ Use the slash commands in Discord:
 Double-click **`run.bat`** in the project root, or:
 
 ```powershell
-.\.venv\Scripts\python.exe src\bot.py
+python src\bot.py
 ```
 
 The bot posts **once a day at 09:00** (`POST_HOUR` / `POST_MINUTE` at the top

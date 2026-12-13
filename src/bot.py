@@ -36,6 +36,43 @@ CHECK_INTERVAL_SECONDS = 30
 INTENTS = discord.Intents.default()
 INTENTS.message_content = False
 
+# --- Permissions -----------------------------------------------------------
+# Commands that change the calendar or the bot settings are restricted to
+# server administrators. The check happens in two places:
+#   1. `default_permissions` -> Discord hides the command from everyone else.
+#   2. `require_admin()`     -> a local safety net in case of a stale sync.
+ADMIN_PERMS = discord.Permissions(administrator=True)
+
+
+def is_bot_admin(interaction: discord.Interaction) -> bool:
+    """True if the user invoking the command is a server administrator.
+
+    Guild admins, the guild owner and the bot owner are all accepted.
+    In a private chat (no guild) only the bot owner passes.
+    """
+    user = interaction.user
+    client = interaction.client
+    if client is not None and user.id == client.user.id:
+        return True
+    if interaction.guild is None:
+        # DM: only the bot owner may configure the bot.
+        return False
+    permissions = getattr(user, "guild_permissions", None)
+    if permissions is not None and permissions.administrator:
+        return True
+    return getattr(interaction.guild, "owner_id", None) == user.id
+
+
+async def require_admin(interaction: discord.Interaction) -> None:
+    """Guard used by the restricted commands."""
+    if is_bot_admin(interaction):
+        return
+    await interaction.response.send_message(
+        "🔒 Only server administrators can use this command.",
+        ephemeral=True,
+    )
+    raise app_commands.CheckFailure("administrator permission required")
+
 
 def all_days() -> list[SpecialDay]:
     """Static days from days.py plus the ones added at runtime."""
@@ -72,6 +109,7 @@ def build_embed(days: list[SpecialDay], today: datetime) -> discord.Embed:
     return embed
 
 
+
 class SpecialDaysBot(commands.Bot):
     """Discord client that posts the daily digest."""
 
@@ -81,6 +119,29 @@ class SpecialDaysBot(commands.Bot):
     async def setup_hook(self) -> None:
         await self.tree.sync()
         log.info("Slash commands synced.")
+
+    async def on_app_command_error(
+        self,
+        interaction: discord.Interaction,
+        error: app_commands.AppCommandError,
+    ) -> None:
+        """Friendly messages for the errors users can actually trigger."""
+        if isinstance(error, app_commands.CheckFailure):
+            # `require_admin` already replied to the interaction.
+            return
+        if isinstance(error, app_commands.MissingPermissions):
+            if not interaction.response.is_done():
+                await interaction.response.send_message(
+                    "🔒 Only server administrators can use this command.",
+                    ephemeral=True,
+                )
+            return
+        log.error("App command error: %r", error)
+        if not interaction.response.is_done():
+            await interaction.response.send_message(
+                "❌ Something went wrong while running that command.",
+                ephemeral=True,
+            )
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s (%s)", self.user, self.user.id)
@@ -96,8 +157,7 @@ class SpecialDaysBot(commands.Bot):
         """Send today's digest.
 
         Returns True if a message was sent. If today has no special day the
-        bot stays completely silent (unless `force` is set, which is used by
-        the `/today` command to report back to the user).
+        bot stays completely silent and posts nothing at all.
         """
         tz = config.get_timezone()
         now = datetime.now(tz)
@@ -153,19 +213,18 @@ class SpecialDaysBot(commands.Bot):
                 log.exception("Discord error while posting.")
             except Exception:
                 log.exception("Unexpected error in the scheduler.")
-            await asyncio.sleep(CHECK_INTERVAL_SECONDS)
-
-
-# ---------------------------------------------------------------------------
-# Slash commands
-# ---------------------------------------------------------------------------
 
 
 def build_bot() -> SpecialDaysBot:
     bot = SpecialDaysBot()
     tree = bot.tree
 
-    @tree.command(name="today", description="Post today's special days right now.")
+    @tree.command(
+        name="today",
+        description="Post today's special days right now. (Admins only)",
+    )
+    @app_commands.default_permissions(ADMIN_PERMS)
+    @app_commands.check(require_admin)
     async def today_command(interaction: discord.Interaction) -> None:
         await interaction.response.defer(thinking=True, ephemeral=True)
 
@@ -189,7 +248,12 @@ def build_bot() -> SpecialDaysBot:
                 ephemeral=True,
             )
 
-    @tree.command(name="addday", description="Add a special day to the calendar.")
+    @tree.command(
+        name="addday",
+        description="Add a special day to the calendar. (Admins only)",
+    )
+    @app_commands.default_permissions(ADMIN_PERMS)
+    @app_commands.check(require_admin)
     @app_commands.describe(
         name="Title of the day, in English.",
         month="Month number (1-12).",
@@ -240,8 +304,11 @@ def build_bot() -> SpecialDaysBot:
         )
 
     @tree.command(
-        name="removeday", description="Remove a day that was added with /addday."
+        name="removeday",
+        description="Remove a day that was added with /addday. (Admins only)",
     )
+    @app_commands.default_permissions(ADMIN_PERMS)
+    @app_commands.check(require_admin)
     @app_commands.describe(
         index="Index shown by /listdays (0 is the first). Static days from "
         "days.py cannot be removed here."
@@ -297,8 +364,11 @@ def build_bot() -> SpecialDaysBot:
         )
 
     @tree.command(
-        name="setchannel", description="Choose the channel the daily digest is posted to."
+        name="setchannel",
+        description="Choose the channel the daily digest is posted to. (Admins only)",
     )
+    @app_commands.default_permissions(ADMIN_PERMS)
+    @app_commands.check(require_admin)
     @app_commands.describe(channel="Target channel (defaults to the current one).")
     async def setchannel_command(
         interaction: discord.Interaction,

@@ -17,9 +17,9 @@ Every entry is a `SpecialDay`:
 
 `kind` controls the one-line highlight added under the title:
   * "birthday"    -> "Happy Birthday!"   (never shows a year or an age)
-  * "anniversary" -> "3 years since 2023!"
-  * "founding"    -> "5 years of this community!"
-  * "milestone"   -> "3 years since this milestone!"
+  * "anniversary" -> "X years since XXXX!"
+  * "founding"    -> "X years of this community!"
+  * "milestone"   -> "X years since this milestone!"
   * "holiday"     -> no extra line
 
 If there is no special day today, the bot stays silent and posts nothing.
