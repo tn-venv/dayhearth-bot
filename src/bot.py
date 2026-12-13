@@ -1,0 +1,331 @@
+"""Special Days Discord bot.
+
+Posts an English digest of today's special days (birthdays, community
+anniversaries, repository milestones, ...) to one channel, once a day.
+
+Run with:  python bot.py
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import datetime, time
+
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+import config
+import messages
+import storage
+from days import KINDS, SPECIAL_DAYS, SpecialDay
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+log = logging.getLogger("specialdays")
+
+# Time of day (in the configured timezone) at which the digest is posted.
+POST_HOUR = 9
+POST_MINUTE = 0
+# How often the scheduler wakes up to check whether it is time to post.
+CHECK_INTERVAL_SECONDS = 30
+
+INTENTS = discord.Intents.default()
+INTENTS.message_content = False
+
+
+def all_days() -> list[SpecialDay]:
+    """Static days from days.py plus the ones added at runtime."""
+    return list(SPECIAL_DAYS) + storage.load_custom_days()
+
+
+def target_channel_id() -> int | None:
+    """Channel id to post to: the one set at runtime, else the one from .env."""
+    return storage.get_state_channel_id() or (config.CHANNEL_ID or None)
+
+
+def build_embed(days: list[SpecialDay], today: datetime) -> discord.Embed:
+    """Rich embed version of the digest. Returns None when there is nothing
+    to post (silent mode)."""
+    if not days:
+        return None
+
+    embed = discord.Embed(
+        title=f"📅 {messages.MONTH_NAMES[today.month - 1]} {today.day} — Special Days",
+        color=discord.Color.from_str("#5865F2"),
+    )
+    for day in days:
+        extra = messages.extra_line(day, today)
+        value = day.description or ""
+        if extra:
+            value = f"{extra}\n{value}" if value else extra
+        if day.link:
+            value = f"{value}\n{day.link}" if value else day.link
+        embed.add_field(
+            name=f"{day.emoji} {day.name}",
+            value=value or " ",
+            inline=False,
+        )
+    return embed
+
+
+class SpecialDaysBot(commands.Bot):
+    """Discord client that posts the daily digest."""
+
+    def __init__(self) -> None:
+        super().__init__(command_prefix=commands.when_mentioned, intents=INTENTS)
+
+    async def setup_hook(self) -> None:
+        await self.tree.sync()
+        log.info("Slash commands synced.")
+
+    async def on_ready(self) -> None:
+        log.info("Logged in as %s (%s)", self.user, self.user.id)
+        channel_id = target_channel_id()
+        if not channel_id:
+            log.warning(
+                "No channel configured. Use /setchannel or set CHANNEL_ID in .env."
+            )
+        else:
+            log.info("Posting to channel %s", channel_id)
+
+    async def post_digest(self, force: bool = False) -> bool:
+        """Send today's digest.
+
+        Returns True if a message was sent. If today has no special day the
+        bot stays completely silent (unless `force` is set, which is used by
+        the `/today` command to report back to the user).
+        """
+        tz = config.get_timezone()
+        now = datetime.now(tz)
+        today = now.date()
+
+        if not force:
+            last = storage.get_last_sent_date()
+            if last == today:
+                log.info("Already posted for %s, skipping.", today)
+                return False
+
+        day_list = messages.find_todays_days(all_days(), today)
+        if not day_list:
+            # Silent mode: nothing to celebrate today -> post nothing at all.
+            log.info("No special days for %s — staying silent.", today)
+            return False
+
+        channel_id = target_channel_id()
+        if not channel_id:
+            log.warning("No channel configured, cannot post.")
+            return False
+
+        channel = self.get_channel(channel_id)
+        if channel is None:
+            channel = await self.fetch_channel(channel_id)
+        if channel is None:
+            log.error("Channel %s not found.", channel_id)
+            return False
+
+        embed = build_embed(day_list, now)
+        text = messages.build_message(day_list, today)
+
+        await channel.send(content=text if len(text) <= 2000 else None, embed=embed)
+        storage.set_last_sent_date(today)
+        log.info("Posted digest for %s (%d day(s)).", today, len(day_list))
+        return True
+
+    async def scheduler_loop(self) -> None:
+        """Wake up regularly and post once the scheduled time has passed."""
+        await self.wait_until_ready()
+        while True:
+            try:
+                tz = config.get_timezone()
+                now = datetime.now(tz)
+                scheduled = datetime.combine(
+                    now.date(), time(POST_HOUR, POST_MINUTE), tzinfo=tz
+                )
+                if now >= scheduled:
+                    await self.post_digest()
+            except asyncio.CancelledError:
+                raise
+            except discord.HTTPException:
+                log.exception("Discord error while posting.")
+            except Exception:
+                log.exception("Unexpected error in the scheduler.")
+            await asyncio.sleep(CHECK_INTERVAL_SECONDS)
+
+
+# ---------------------------------------------------------------------------
+# Slash commands
+# ---------------------------------------------------------------------------
+
+
+def build_bot() -> SpecialDaysBot:
+    bot = SpecialDaysBot()
+    tree = bot.tree
+
+    @tree.command(name="today", description="Post today's special days right now.")
+    async def today_command(interaction: discord.Interaction) -> None:
+        await interaction.response.defer(thinking=True, ephemeral=True)
+
+        today = datetime.now(config.get_timezone()).date()
+        day_list = messages.find_todays_days(bot.all_days(), today)
+        if not day_list:
+            await interaction.response.send(
+                "🕊️ There are no special days today — the bot stays silent.",
+                ephemeral=True,
+            )
+            return
+
+        sent = await bot.post_digest(force=True)
+        if sent:
+            await interaction.response.send(
+                "✅ Today's digest has been posted.", ephemeral=True
+            )
+        else:
+            await interaction.response.send(
+                "❌ Could not post. Is the channel configured? Try `/setchannel` first.",
+                ephemeral=True,
+            )
+
+    @tree.command(name="addday", description="Add a special day to the calendar.")
+    @app_commands.describe(
+        name="Title of the day, in English.",
+        month="Month number (1-12).",
+        day="Day of the month (1-31).",
+        description="Short English description.",
+        emoji="Emoji shown next to the title.",
+        kind="Type of the day.",
+        since_year="Year it started (founding / release year). Not used for birthdays.",
+        link="Optional URL.",
+    )
+    @app_commands.choices(
+        kind=[
+            app_commands.Choice(name=kind.capitalize(), value=kind) for kind in KINDS
+        ]
+    )
+    async def addday_command(
+        interaction: discord.Interaction,
+        name: str,
+        month: int,
+        day: int,
+        description: str = "",
+        emoji: str = "📌",
+        kind: str = "anniversary",
+        since_year: int | None = None,
+        link: str | None = None,
+    ) -> None:
+        try:
+            special = SpecialDay(
+                name=name.strip(),
+                month=month,
+                day=day,
+                description=description.strip(),
+                emoji=emoji.strip() or "📌",
+                kind=kind,
+                since_year=since_year,
+                link=link,
+            )
+        except ValueError as exc:
+            await interaction.response.send(f"❌ Invalid input: {exc}", ephemeral=True)
+            return
+
+        storage.add_custom_day(special)
+        label = f"{messages.format_date(special.month, special.day)} — {special.name}"
+        await interaction.response.send(
+            f"✅ Added **{special.name}** ({label}). "
+            "It will be included in the daily digest.",
+            ephemeral=True,
+        )
+
+    @tree.command(
+        name="removeday", description="Remove a day that was added with /addday."
+    )
+    @app_commands.describe(
+        index="Index shown by /listdays (0 is the first). Static days from "
+        "days.py cannot be removed here."
+    )
+    async def removeday_command(interaction: discord.Interaction, index: int) -> None:
+        custom = storage.load_custom_days()
+        static_count = len(SPECIAL_DAYS)
+        if not custom:
+            await interaction.response.send(
+                "❌ There are no runtime-added days to remove.", ephemeral=True
+            )
+            return
+        # /listdays numbers the static days first, then the runtime ones,
+        # so translate the displayed index into a custom-list index.
+        custom_index = index - static_count
+        if not 0 <= custom_index < len(custom):
+            await interaction.response.send(
+                f"❌ Index out of range. Runtime-added days are "
+                f"`{static_count}`-{static_count + len(custom) - 1} "
+                "(use `/listdays` to see them).",
+                ephemeral=True,
+            )
+            return
+        _, removed = storage.remove_custom_day(custom_index)
+        if removed is None:
+            await interaction.response.send("❌ Could not remove that day.", ephemeral=True)
+            return
+        await interaction.response.send(f"🗑️ Removed **{removed.name}**.", ephemeral=True)
+
+    @tree.command(name="listdays", description="Show every day in the calendar.")
+    async def listdays_command(interaction: discord.Interaction) -> None:
+        today = datetime.now(config.get_timezone()).date()
+        custom = storage.load_custom_days()
+        entries = list(SPECIAL_DAYS) + custom
+
+        if not entries:
+            await interaction.response.send("The calendar is empty.", ephemeral=True)
+            return
+
+        lines = []
+        for index, day in enumerate(entries):
+            marker = "⭐" if messages.day_matches(day, today) else "•"
+            source = "" if index < len(SPECIAL_DAYS) else " (runtime)"
+            lines.append(
+                f"{marker} `{index}` — {day.emoji} {day.name} — "
+                f"{messages.format_date(day.month, day.day)}{source}"
+            )
+        body = "\n".join(lines)
+        if len(body) > 1900:
+            body = body[:1900] + "\n…"
+        await interaction.response.send(
+            f"📋 **Special days** ({len(entries)} total)\n{body}", ephemeral=True
+        )
+
+    @tree.command(
+        name="setchannel", description="Choose the channel the daily digest is posted to."
+    )
+    @app_commands.describe(channel="Target channel (defaults to the current one).")
+    async def setchannel_command(
+        interaction: discord.Interaction,
+        channel: discord.TextChannel | None = None,
+    ) -> None:
+        target = channel or interaction.channel
+        if not isinstance(target, discord.TextChannel):
+            await interaction.response.send("❌ Please pick a text channel.", ephemeral=True)
+            return
+        storage.set_state_channel_id(target.id)
+        await interaction.response.send(
+            f"✅ The daily digest will now be posted in #{target.name}.", ephemeral=True
+        )
+
+    return bot
+
+
+def main() -> None:
+    if not config.DISCORD_TOKEN:
+        raise SystemExit(
+            "DISCORD_TOKEN is missing. Copy .env.example to .env and fill it in."
+        )
+    bot = build_bot()
+    bot.task(bot.scheduler_loop)
+    bot.run(config.DISCORD_TOKEN)
+
+
+if __name__ == "__main__":
+    main()
+
