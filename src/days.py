@@ -361,17 +361,17 @@ HOLIDAYS: list[SpecialDay] = [
     #     emoji="🌈",
     #     kind=HOLIDAY,
     # ),
-    SpecialDay(
-        name="Independence Day",
-        month=7,
-        day=4,
-        description=(
-            "The national holiday of the United States, commemorating the "
-            "adoption of the Declaration of Independence in 1776."
-        ),
-        emoji="🎆",
-        kind=HOLIDAY,
-    ),
+    # SpecialDay(
+        # name="Independence Day",
+        # month=7,
+        # day=4,
+        # description=(
+            # "The national holiday of the United States, commemorating the "
+            # "adoption of the Declaration of Independence in 1776."
+        # ),
+        # emoji="🎆",
+        # kind=HOLIDAY,
+    # ),
     SpecialDay(
         name="International Youth Day",
         month=8,
