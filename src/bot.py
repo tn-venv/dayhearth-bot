@@ -85,10 +85,15 @@ def is_bot_admin(interaction: discord.Interaction) -> bool:
     return bool(permissions is not None and permissions.administrator)
 
 
-async def require_admin(interaction: discord.Interaction) -> None:
-    """Guard used by the restricted commands."""
+async def require_admin(interaction: discord.Interaction) -> bool:
+    """Guard used by the restricted commands.
+
+    IMPORTANT: this must return True explicitly when the check passes.
+    discord.py evaluates the checks with `async_all()`, which treats any
+    falsy result — including `None` — as a failure.
+    """
     if is_bot_admin(interaction):
-        return
+        return True
 
     # Log enough detail to diagnose a rejection without guessing.
     user = interaction.user
